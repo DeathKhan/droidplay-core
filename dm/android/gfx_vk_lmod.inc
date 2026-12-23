@@ -73,7 +73,13 @@ static uint32_t *lm_code(const char *path, uint32_t miss, int alpha, int tff, ui
     uint32_t *wg = NULL; size_t wgn = spv_fit_wg32(code, n, path, &wg); if (wgn) { free(code); code = wg; n = wgn; }   // a task / mesh kernel's warp as its workgroup (spv_wg32.h)
     uint32_t *fit = NULL; size_t fn = spv_fit(code, n, path, &fit); if (fn) { free(code); code = fit; n = fn; }
     uint32_t *sx = NULL; size_t sxn = spv_fit_shx(code, n, path, &sx); if (sxn) { free(code); code = sx; n = sxn; }   // after the subgroup rewrites: shuffles as ShuffleXor where the compiler crashes on them
-    uint32_t *fs = NULL; size_t fsn = spv_fit_fsum(code, n, path, &fs); if (fsn) { free(code); code = fs; n = fsn; }   // after the subgroup rewrites: float atomic adds summed across the subgroup (spv_fsum.h)
+    uint32_t *fs = NULL; size_t fsn = spv_fit_fsum(code, n, path, &fs); if (fsn) { free(code); code = fs; n = fsn; }
+    { static int on = -1; if (on < 0) { const char *e = getenv("DM_SPV_PACK_WG"); on = e && atoi(e) != 0; }
+      if (on) { size_t cap = n + 256; uint32_t *pw = malloc(cap * 4); size_t pn = pw ? spv_pack96(code, n, pw, cap) : 0;
+        if (pn) { free(code); code = pw; n = pn; static _Atomic int nl;
+          if (first && atomic_fetch_add(&nl, 1) < 8) LOG("[vk] %s: packed 32/96 compute workgroup (DM_SPV_PACK_WG=1)", path); }
+        else free(pw); } }
+   // after the subgroup rewrites: float atomic adds summed across the subgroup (spv_fsum.h)
     t_wg32 = 0;
     uint32_t *ly = NULL; size_t ln = spv_fit_layer(code, n, path, &ly); if (ln) { free(code); code = ly; n = ln; }
     uint32_t *lb = NULL; size_t lbn = tff == 1 || tff == 2 || tff == 4 || alpha ? 0 : spv_fit_lbase(code, n, path, &lb); if (lbn) { free(code); code = lb; n = lbn; }   // the layer less or plus a base (not in the capture's wrapper, nor beside the alpha test's push constant)
