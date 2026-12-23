@@ -42,7 +42,7 @@ static inline int spv_pack96_wanted(const uint32_t *w, size_t nw) {
 
 static inline size_t spv_pack_wg(const uint32_t *w, size_t nw, uint32_t *out, size_t cap, uint32_t wg_sz) {
     if (!spv_pack_wg_wanted(w, nw, wg_sz) || cap < nw + SPV_PACK96_EXTRA) return 0;
-    uint32_t bound = w[3];
+    uint32_t orig_bound = w[3], bound = orig_bound;
     if (!bound || bound > (1u << 22)) return 0;
 
     // Pass 1: inspect types, constants, pointer types, variables, builtins, entry point
@@ -187,8 +187,8 @@ static inline size_t spv_pack_wg(const uint32_t *w, size_t nw, uint32_t *out, si
             uint32_t base = w[i + 3];
             if (base == bi_wg || base == bi_lid || base == bi_gid || base == bi_lidx) {
                 uint32_t rty = w[i + 1];
-                if (rty < bound && ptr_el[rty] == uint_ty) out[o + 1] = ptr_priv_u;
-                else if (rty < bound && ptr_el[rty] == v3_ty) out[o + 1] = ptr_priv_v3;
+                if (rty < orig_bound && ptr_el[rty] == uint_ty) out[o + 1] = ptr_priv_u;
+                else if (rty < orig_bound && ptr_el[rty] == v3_ty) out[o + 1] = ptr_priv_v3;
             }
         }
         o += n; i += n;
@@ -252,5 +252,20 @@ static inline size_t spv_pack96(const uint32_t *w, size_t nw, uint32_t *out, siz
 }
 static inline size_t spv_pack32(const uint32_t *w, size_t nw, uint32_t *out, size_t cap) {
     return spv_pack_wg(w, nw, out, cap, 32u);
+}
+static inline uint32_t *spv_pack_wg_load(const uint32_t *w, size_t nw, int enabled, size_t *out_nw, uint32_t *out_orig_wg) {
+    if (out_nw) *out_nw = 0;
+    if (out_orig_wg) *out_orig_wg = 0;
+    if (!enabled || !w || nw < 5) return NULL;
+    uint32_t wg = spv_pack_wg_wanted(w, nw, 96u) ? 96u : spv_pack_wg_wanted(w, nw, 32u) ? 32u : 0u;
+    if (!wg) return NULL;
+    size_t cap = nw + SPV_PACK96_EXTRA;
+    uint32_t *pw = (uint32_t *)malloc(cap * sizeof(uint32_t));
+    if (!pw) return NULL;
+    size_t pn = spv_pack_wg(w, nw, pw, cap, wg);
+    if (!pn) { free(pw); return NULL; }
+    if (out_nw) *out_nw = pn;
+    if (out_orig_wg) *out_orig_wg = wg;
+    return pw;
 }
 #endif
